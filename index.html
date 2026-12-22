@@ -1,0 +1,271 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>El Plan de San Luis — Beta</title><style>*{box-sizing:border-box}body{margin:0;
+background:radial-gradient(ellipse at top,#302522,#100f12 65%);
+color:#e9d8b4;
+font:16px Georgia;
+text-align:center}canvas{width:min(100%,1100px);
+height:auto;
+border:1px solid #635344;
+image-rendering:pixelated;
+display:block;
+margin:auto}button{touch-action:none;
+user-select:none;
+background:#342a25;
+color:#fff0cd;
+border:1px solid #8a7354;
+padding:12px 20px;
+margin:4px;
+cursor:pointer}p{margin:10px}h1{letter-spacing:6px;
+margin:14px}@media(pointer:fine){#touch{display:none}}@media(max-width:700px){h1{font-size:17px}button{padding:10px 7px}p{font-size:12px}}</style><h1>EL PLAN DE SAN LUIS</h1><p>Capítulo I · La prisión · Beta 0.3</p><canvas id="c" width="960" height="480"></canvas><p>← → Caminar · W / ↑ Saltar · D Golpear · Shift Esquivar · R Reiniciar · Esc Pausa</p><div id="touch"></div><script src="assets.js?v=03"></script><script>
+const load=u=>{let i=new Image();
+i.src=u;
+return i};
+const M=raw.m.map(load),EN=raw.e.map(a=>a.map(load)),BG=load(raw.bg),POR=load(raw.portrait);
+const c=document.querySelector('canvas'),g=c.getContext('2d'),K={},W=4200;
+let p,E,cam,mode,checkpoint,clock,last=0;
+const plats=[[490,317,150],[850,254,140],[1210,314,180],[1550,255,150],[2100,315,160],[2470,250,160],[3070,315,170]];
+const body=load(raw.body)
+let shake=0,freeze=0,fx=[]
+function burst(x,y,hit=false){
+ for(let i=0;
+i<(hit?13:5);
+i++)fx.push({x,y,v:(Math.random()-.5)*(hit?310:110),dy:-Math.random()*(hit?150:54),life:.12+.17*Math.random(),col:hit?'#ffd495':'#be9771',s:hit?4:3})
+}
+function reset(cp=0){shake=freeze=0;
+fx=[];
+checkpoint=cp;
+p={x:cp||100,y:420,vx:0,vy:0,hp:100,dir:1,ground:true,hit:0,cd:0,dash:0,inv:0,combo:0};
+E=[380,720,1100,1500,1950,2350,2800,3300,3850].map((x,i)=>({type:x===3850?5:i%5,x,y:420,hp:x===3850?120:30,max:x===3850?120:30,cd:0,wind:0,flash:0,boss:x===3850})).filter(a=>a.x>cp);
+cam=Math.max(0,p.x-380);
+clock=0;
+mode='play'}reset();
+mode='title';
+let pressed={};
+function key(k){return K[k]}onkeydown=e=>{let k=e.key.toLowerCase();
+if(['arrowleft','arrowright','arrowup',' '].includes(k))e.preventDefault();
+if(!K[k])pressed[k]=true;
+K[k]=true;
+if(k==='enter'&&mode==='pause')mode='play';
+else if(k==='enter'&&mode!=='play')reset(mode==='dead'?checkpoint:0);
+if(k==='escape'&&!e.repeat){if(mode==='play')mode='pause';
+else if(mode==='pause')mode='play';
+}if(k==='r')reset(checkpoint)};
+onkeyup=e=>K[e.key.toLowerCase()]=false;
+onblur=()=>{for(let k in K)K[k]=false};
+for(let [label,k] of [['◀','arrowleft'],['▶','arrowright'],['Saltar','w'],['Golpear','d'],['Esquivar','shift']]){let b=document.createElement('button');
+b.textContent=label;
+b.onpointerdown=e=>{e.preventDefault();
+b.setPointerCapture(e.pointerId);
+K[k]=true;
+pressed[k]=true};
+b.onpointerup=b.onpointercancel=()=>K[k]=false;
+document.getElementById('touch').append(b)}c.onclick=()=>{if(mode==='pause')mode='play';
+else if(mode!=='play')reset(mode==='dead'?checkpoint:0)};
+
+
+// Simulación y colisiones
+function update(dt){if(mode!=='play')return;
+if(freeze>0){freeze-=dt;
+return}
+clock+=dt;
+shake=Math.max(0,shake-dt)
+for(let f of fx){f.x+=f.v*dt;
+f.y+=f.dy*dt;
+f.dy+=320*dt;
+f.life-=dt}
+fx=fx.filter(f=>f.life>0)
+let grounded=p.ground,orig=p.x;
+p.cd=Math.max(0,p.cd-dt);
+p.hit=Math.max(0,p.hit-dt);
+p.inv=Math.max(0,p.inv-dt);
+p.dash=Math.max(0,p.dash-dt);
+let m=(key('arrowright')?1:0)-(key('arrowleft')?1:0);
+if(m)p.dir=m;
+if(pressed.shift&&p.cd<.2&&p.dash===0){p.dash=.17;
+p.inv=.22;
+p.cd=.4}p.vx=p.dash?620*p.dir:m*230;
+if((pressed.w||pressed.arrowup)&&p.ground){p.vy=-590;
+p.ground=false}let old=p.y;
+p.vy+=1500*dt;
+p.x=Math.max(20,Math.min(W-35,p.x+p.vx*dt));
+p.y+=p.vy*dt;
+p.ground=false;
+for(let [x,y,w] of [...plats,[0,420,W]])if(p.vy>=0&&old<=y&&p.y>=y&&p.x+13>x&&p.x-13<x+w){p.y=y;
+p.vy=0;
+p.ground=true}if(p.ground&&!grounded)burst(p.x,p.y)
+if(p.ground&&!p.dash&&!p.hit){
+ let prev=p.step||0;
+p.step=prev+Math.abs(p.x-orig)/110
+ if(Math.floor(prev*2)!==Math.floor(p.step*2))burst(p.x-14*p.dir,p.y)
+}
+if(pressed.d)p.buffer=.14;
+p.buffer=Math.max(0,(p.buffer||0)-dt);
+if(p.buffer&&!p.dash&&p.cd===0){p.buffer=0;
+p.combo=(p.combo+1)%3;
+p.hit=.22;
+p.cd=.28;
+for(let e of E)if(e.hp>0&&Math.abs(e.x-p.x)<(e.boss?100:78)&&Math.abs(e.y-p.y)<60&&(e.x-p.x)*p.dir>=-12){e.hp-=p.combo===0?15:10;
+e.flash=.13;
+freeze=.042;
+shake=.09;
+burst(e.x,e.y-52,true);
+e.x=Math.max(26,Math.min(W-36,e.x+p.dir*13))}}for(let e of E){if(e.hp<=0)continue;
+e.moving=false;
+e.strike=Math.max(0,(e.strike||0)-dt);
+e.flash=Math.max(0,e.flash-dt);
+e.cd=Math.max(0,e.cd-dt);
+let d=p.x-e.x;
+if(e.wind>0){e.wind-=dt;
+if(e.wind<=0){e.wind=0;
+e.strike=.18;
+if(Math.abs(d)<(e.boss?95:55)&&Math.abs(p.y-e.y)<65&&!p.inv){p.hp-=e.boss?20:10;
+shake=.11;
+p.inv=.7;
+p.x+=Math.sign(d)*35}e.cd=e.boss?.65:1.1}}else if(Math.abs(d)<360){if(Math.abs(d)> (e.boss?70:38)){let dist=(e.boss?85:65)*dt;
+e.moving=true;
+e.step=(e.step||0)+dist/84;
+e.x+=Math.sign(d)*dist}else if(!e.cd)e.wind=.42}}if(p.x>1800&&checkpoint<1800){checkpoint=1800;
+p.hp=100}if(p.x>3000&&checkpoint<3000){checkpoint=3000;
+p.hp=100}if(p.hp<=0)mode='dead';
+if(p.hp>0&&p.x>4100&&E.every(e=>!e.boss||e.hp<=0))mode='win';
+cam=Math.max(0,Math.min(W-960,p.x-380))}
+
+function rect(x,y,w,h,color){g.fillStyle=color;
+g.fillRect(Math.round(x),Math.round(y),w,h)}
+function txt(t,x,y,s=20,col='#ead6ad'){g.fillStyle=col;
+g.font=s+'px Georgia';
+g.fillText(t,x,y)}// El ciclo depende de la distancia recorrida. Durante el apoyo el pie
+// retrocede a la misma velocidad que avanza el cuerpo.
+function leg(t,near,hip,step,lift){
+ t%=1
+ let u=(t-.4)/.6, x=t<.4?step*(.5-t/.4):-step*.5*Math.cos(Math.PI*u)
+ let y=t<.4?-4:-4-lift*Math.sin(Math.PI*u)*(1.25-.55*u)
+ let kx=x*.48+Math.max(3,Math.sqrt(Math.max(0,24**2-(x*x+(y-hip)**2)/4)))
+ let ky=(y+hip)*.5-4-x*.13
+ g.lineCap='round';g.lineJoin='round'
+ for(let [size,color,off] of [[13,'#120f16',0],[10,near?'#42343a':'#271f29',0],[4,near?'#655052':'#372f36',2],[1.6,near?'#976f58':'#534043',4]]){
+  g.strokeStyle=color;g.lineWidth=size
+  g.beginPath();g.moveTo(off,hip);g.lineTo(kx+off,ky);g.lineTo(x+off,y-2);g.stroke()
+ }
+ rect(kx-4,ky-3,8,3,near?'#3c2e32':'#211b23');rect(kx,ky+2,5,2,'#584344');rect(x-5,y-8,10,4,'#221921');g.save();g.translate(x,y);g.rotate(t>.4&&t<.8?1.1*Math.sin((t-.4)*7.85):0)
+ rect(-5,-3,12,7,'#160f12');rect(4,0,10,4,'#170f14');rect(-4,-3,9,5,near?'#633e31':'#39262b');rect(4,-1,9,3,'#694435');rect(7,-1,5,1,'#b78356');g.restore()
+}
+function actor(a,hero=false){
+ let x=Math.round(a.x-cam),y=Math.round(a.y),d=hero?a.dir:Math.sign(p.x-a.x)||1
+ let run=hero&&a.ground&&a.vx&&!a.hit&&!a.dash,phase=(a.step||0)%1
+ let hit=hero?a.hit>0:a.wind>0||a.strike>0
+ let idx=hero?(a.hit?6+(a.combo+2)%3:a.dash?5:!a.ground?(a.vy<0?3:4):0):
+ a.strike>0?4:a.wind>0?3:a.moving?[0,1,2,1][Math.floor(phase*4)]:0
+ let im=hero?M[idx]:EN[a.type][idx]
+ let h=hero?[92,88,88,83,90,54,80,91,117][idx]:a.boss?109:a.type===4?97:a.type===2?78:86
+ let anchor=hero?[.5,.5,.5,.5,.5,.48,.34,.31,.3][idx]:hit?[.36,.23,.32,.35,.46,.38][a.type]:.5
+ let w=Math.round(im.width*h/im.height)
+ g.save();g.translate(x,y);g.scale(d,1)
+ g.fillStyle='#080509af';g.beginPath();g.ellipse(0,1,run?31:24,5,0,0,Math.PI*2);g.fill()
+ if(a.flash>0||hero&&a.inv>0&&!a.dash)g.filter='brightness(1.65)'
+ if(run){
+  let hip=-41+3*Math.cos((phase-.16)*Math.PI*4)
+  leg(phase+.5,false,hip,44,25);leg(phase,true,hip,44,25)
+  g.drawImage(body,-39,Math.round(hip)-51,74,67)
+ }else{
+  let bob=hit||hero&&!a.ground?0:Math.round(a.moving?2*Math.sin(phase*12.56):Math.sin(clock*3))
+  g.drawImage(im,-Math.round(w*anchor),-h+bob,w,h-bob)
+ }
+ g.restore()
+ if(!hero&&a.wind>0)txt('!',x-4,y-h-8,21,'#ffbe64')
+}
+// Muro continuo. Las uniones quedan detrás de las columnas de piedra.
+let wall
+function masonry(){
+ wall=document.createElement('canvas');wall.width=W;wall.height=480
+ let b=wall.getContext('2d'),s=BG.width/800
+ function panel(x,start,end,width){b.drawImage(BG,start*s,0,(end-start)*s,BG.height,x,0,width,480)}
+ panel(0,0,356,428)
+ let x=428
+ for(let n=0;n<10;n++){
+  let wide=[0,2,4,5,8].includes(n)
+  panel(x,wide?355:134,wide?556:355,281)
+  x+=281
+ }
+ panel(x,134,800,W-x)
+ for(let n=0;n<=10;n++){
+  let X=428+281*n
+  panel(X-31,329,382,63)
+  for(let edge of [X-31,X+31]){let grad=b.createLinearGradient(edge-16,0,edge+16,0);grad.addColorStop(0,'#08051000');grad.addColorStop(.5,'#080510b0');grad.addColorStop(1,'#08051000');b.fillStyle=grad;b.fillRect(edge-16,0,32,405)}
+  let dim=b.createLinearGradient(X-49,0,X+49,0)
+  dim.addColorStop(0,'#04051100');dim.addColorStop(.5,'#04051180');dim.addColorStop(1,'#04051100')
+  b.fillStyle=dim;b.fillRect(X-49,0,98,480)
+ }
+ // Piso de piedra común a todas las secciones.
+ for(let i=0;i<W;i+=480){
+  b.save();b.translate(i+(i%960?480:0),0);b.scale(i%960?-1:1,1)
+  b.drawImage(BG,194*s,339*s,400*s,61*s,0,403,480,77);b.restore()
+ }
+ let v=b.createLinearGradient(0,0,0,480)
+ for(let [pos,col] of [[0,'#070611ec'],[.34,'#10142628'],[.79,'#07051042'],[.84,'#080611aa'],[.89,'#27182333'],[1,'#070611ee']])v.addColorStop(pos,col)
+ b.fillStyle=v;b.fillRect(0,0,W,480)
+}
+function ledge(x,y,w){
+ for(let a of [x+14,x+w-19]){
+  rect(a,y+9,6,36,'#21191a')
+  for(let j=0;j<9;j++)rect(a+(a<x+w/2?1:-1)*j*4,y+39-j*4,7,7,'#423131')
+ }
+ rect(x-2,y-1,w+4,17,'#160f15');rect(x,y,w,11,'#604137');rect(x,y,w,2,'#c18b58')
+ for(let j=3;j<w-9;j+=13)rect(x+j,y+4+j%5,9,1,'#452e2a')
+ for(let j=10;j<w;j+=42){rect(x+j,y,7,14,'#2a2528');rect(x+j+2,y+3,3,3,'#a68664')}
+}
+function draw(){
+ if(!wall)masonry()
+ g.imageSmoothingEnabled=false
+ g.save()
+ if(shake>0)g.translate(Math.round(Math.sin(clock*270)*shake*32),0)
+ g.drawImage(wall,-Math.round(cam),0)
+ for(let [x,y,w] of plats)ledge(Math.round(x-cam),y,w)
+ for(let X of [1800,3000,4120]){
+  let x=X-cam,active=checkpoint>=X||X===4120&&!E.some(e=>e.boss&&e.hp>0)
+  let light=g.createRadialGradient(x,364,1,x,364,103)
+  light.addColorStop(0,active?'#fbc66985':'#f296482b');light.addColorStop(1,'#f8863a00')
+  g.fillStyle=light;g.fillRect(x-103,261,206,206)
+  rect(x-3,370,6,51,'#251a17');rect(x-9,350,18,24,'#211719');rect(x-6,353,12,17,active?'#ffeabe':'#c26a36')
+  txt(X===4120?'SALIDA →':'◆',x-(X===4120?45:7),294,15)
+ }
+ for(let a of E)if(a.hp>0){
+  actor(a)
+  if(a.hp<a.max&&!a.boss){rect(a.x-cam-20,307,40,4,'#1b1319');rect(a.x-cam-20,307,40*a.hp/a.max,4,'#e69b67')}
+ }
+ actor(p,true)
+ for(let f of fx){g.globalAlpha=Math.min(1,f.life*5);rect(f.x-cam,f.y,f.s,2,f.col)}
+ g.globalAlpha=1
+ for(let j=0;j<50;j++)rect(((j*117.5-cam*.68+clock*6)%1030+1030)%1030,85+(j*79)%306+Math.sin(clock+j)*8,2,2,'#ffc98669')
+ g.restore()
+ txt('F. I. MADERO',28,32,17);rect(27,42,206,12,'#b79764');rect(28,43,204,10,'#21151e');rect(30,45,Math.max(0,p.hp*2),6,'#bd4938')
+ g.textAlign='right';txt('SAN LUIS POTOSÍ   ·   1910',933,32,16)
+ txt(p.x>3560?'La salida':p.x>1800?'Galería de guardia':'Pabellón de celdas',933,55,15,'#d7ae77')
+ g.textAlign='center'
+ let boss=E.find(a=>a.boss)
+ if(p.x>3450&&boss.hp>0){txt('EL COMANDANTE',480,32,17);rect(345,44,270,7,'#25171c');rect(345,44,270*boss.hp/120,7,'#dc7951')}
+ if(mode!=='play'){
+ rect(0,0,960,480,'#090914db')
+ if(mode==='title')g.drawImage(POR,18,12,346,456)
+ let x=mode==='title'?660:480
+ txt('C A P Í T U L O   I     ◆     1 9 1 0',x,123,16,'#c99c63')
+ txt(({title:'La prisión',pause:'Pausa',win:'Capítulo completado',dead:'Madero ha caído'})[mode],x,196,48)
+ txt(({title:'Derrota al comandante y alcanza la salida.',pause:'Tu partida está en pausa.',dead:'Retoma el último punto de control.',win:'La lucha por la democracia apenas comienza.'})[mode],x,242,19)
+ rect(x-148,294,296,49,'#9c6c43');rect(x-146,296,292,45,'#291a1a')
+ txt(mode==='win'?'VOLVER A JUGAR':mode==='title'?'INICIAR PARTIDA':'CONTINUAR',x,325,18)
+ txt('Enter o clic',x,379,16,'#cda979')
+ }
+ g.textAlign='left'
+}
+
+function loop(t){
+ let dt=Math.min(.033,(t-last)/1000||.016)
+ last=t
+ update(dt)
+ draw()
+ if(freeze<=0)pressed={}
+ requestAnimationFrame(loop)
+}
+Promise.all([body,...M,...EN.flat(),BG,POR].map(im=>im.decode()))
+ .then(()=>requestAnimationFrame(loop))
+ .catch(()=>txt('No se pudieron cargar los gráficos. Revisa assets.js.',50,220))
+</script></html>
